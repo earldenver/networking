@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Network Automation (CRUD)</title>
+  <style>
+    :root { --violet:#7c3aed; --dark:#4c1d95; --soft:#f5f3ff; --line:#ddd6fe; --ok:#16a34a; --bad:#e11d48; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:"Segoe UI",Arial,sans-serif; background:var(--soft); color:#2e1065; }
+    header { background:linear-gradient(135deg,#4c1d95,#7c3aed 60%,#a78bfa); color:#fff; padding:28px 20px; text-align:center; }
+    header h1 { margin:0 0 6px; font-size:28px; }
+    header p { margin:0; opacity:.9; }
+    main { max-width:980px; margin:24px auto; padding:0 16px; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:20px; margin-bottom:20px;
+            box-shadow:0 4px 14px rgba(124,58,237,.10); }
+    .card h2 { margin-top:0; color:var(--dark); font-size:18px; }
+    .devices label { display:inline-block; background:var(--soft); border:1px solid var(--line); border-radius:999px;
+                     padding:6px 14px; margin:0 8px 8px 0; cursor:pointer; }
+    .pills { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+    .pill { border:2px solid; background:#fff; border-radius:999px; padding:8px 22px; font-weight:600; cursor:pointer; font-size:16px; }
+    .pill[data-cat="create"] { color:#7c3aed; border-color:#7c3aed; }
+    .pill[data-cat="read"]   { color:#4f46e5; border-color:#4f46e5; }
+    .pill[data-cat="update"] { color:#c026d3; border-color:#c026d3; }
+    .pill[data-cat="delete"] { color:#e11d48; border-color:#e11d48; }
+    .pill.active { color:#fff !important; }
+    .pill.active[data-cat="create"] { background:#7c3aed; }
+    .pill.active[data-cat="read"]   { background:#4f46e5; }
+    .pill.active[data-cat="update"] { background:#c026d3; }
+    .pill.active[data-cat="delete"] { background:#e11d48; }
+    select, input { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; font-size:15px; }
+    select:focus, input:focus { outline:2px solid var(--violet); }
+    .small { font-size:13px; font-weight:600; color:var(--dark); display:block; margin-bottom:4px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-top:14px; }
+    .field label { display:block; font-size:13px; font-weight:600; margin-bottom:4px; color:var(--dark); }
+    .run { margin-top:18px; background:linear-gradient(135deg,#6d28d9,#a855f7); color:#fff; border:0;
+           padding:12px 30px; border-radius:10px; font-size:16px; font-weight:600; cursor:pointer; width:auto; }
+    .run:hover { filter:brightness(1.1); }
+    .msg { background:#ffe4e6; color:#9f1239; padding:12px; border-radius:10px; margin-bottom:16px; }
+    .result { border-left:6px solid var(--ok); }
+    .result.fail { border-left-color:var(--bad); }
+    .head { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+    .dev { font-weight:700; font-size:17px; }
+    .badge { color:#fff; background:var(--ok); padding:3px 12px; border-radius:999px; font-size:12px; font-weight:700; }
+    .fail .badge { background:var(--bad); }
+    pre { background:#1e1b4b; color:#e9d5ff; padding:14px; border-radius:10px; overflow-x:auto; font-size:13px; margin:0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Network Automation (CRUD)</h1>
+    <p>Create, Read, Update and Delete on Cisco devices over SSH with Netmiko</p>
+  </header>
+
+  <main>
+    {% if message %}<div class="msg">{{ message }}</div>{% endif %}
+
+    <form method="post" id="form" class="card">
+      <h2>1. Choose devices</h2>
+      <div class="devices">
+        {% for d in devices %}
+          <label><input type="checkbox" name="devices" value="{{ d.name }}" style="width:auto"
+                 {% if d.name in selected %}checked{% endif %}> {{ d.name }} ({{ d.host }})</label>
+        {% endfor %}
+      </div>
+
+      <h2 style="margin-top:20px">2. Choose operation</h2>
+      <div class="pills">
+        {% for cat in menu %}<button type="button" class="pill" data-cat="{{ cat }}">{{ cat|capitalize }}</button>{% endfor %}
+      </div>
+
+      <span class="small">Command</span>
+      <select name="action" id="action"></select>
+
+      <div class="grid">
+        <div class="field" data-name="number"><label>Loopback number</label>
+          <input type="number" name="number" min="0" placeholder="10" value="{{ form.get('number','') }}" required></div>
+        <div class="field" data-name="vlan_id"><label>VLAN ID</label>
+          <input type="number" name="vlan_id" min="2" max="4094" placeholder="10" value="{{ form.get('vlan_id','') }}" required></div>
+        <div class="field" data-name="vlan_name"><label>VLAN name</label>
+          <input type="text" name="vlan_name" placeholder="SALES" value="{{ form.get('vlan_name','') }}" required></div>
+        <div class="field" data-name="interface"><label>Interface</label>
+          <input type="text" name="interface" placeholder="Loopback10" value="{{ form.get('interface','') }}" required></div>
+        <div class="field" data-name="description"><label>Description</label>
+          <input type="text" name="description" placeholder="Test loopback" value="{{ form.get('description','') }}" required></div>
+        <div class="field" data-name="state"><label>Interface state</label>
+          <select name="state"><option value="shutdown">shutdown</option><option value="no shutdown">no shutdown</option></select></div>
+        <div class="field" data-name="ip"><label>IP address</label>
+          <input type="text" name="ip" placeholder="10.10.10.1" value="{{ form.get('ip','') }}" required></div>
+        <div class="field" data-name="network"><label>Network</label>
+          <input type="text" name="network" placeholder="172.16.0.0" value="{{ form.get('network','') }}" required></div>
+        <div class="field" data-name="mask"><label>Subnet mask</label>
+          <input type="text" name="mask" placeholder="255.255.255.0" value="{{ form.get('mask','') }}" required></div>
+        <div class="field" data-name="next_hop"><label>Next hop</label>
+          <input type="text" name="next_hop" placeholder="192.168.56.102" value="{{ form.get('next_hop','') }}" required></div>
+        <div class="field" data-name="username"><label>Username</label>
+          <input type="text" name="username" placeholder="student1" value="{{ form.get('username','') }}" required></div>
+        <div class="field" data-name="password"><label>Password</label>
+          <input type="password" name="password" placeholder="min 4 characters" required></div>
+      </div>
+
+      <button type="submit" class="run">Run on selected devices</button>
+    </form>
+
+    {% if results %}
+      <div id="results">
+        <h2 style="color:var(--dark)">{{ title }}</h2>
+        {% for r in results %}
+          <div class="card result {{ '' if r.ok else 'fail' }}">
+            <div class="head"><span class="dev">{{ r.device }}</span><span class="badge">{{ 'SUCCESS' if r.ok else 'FAILED' }}</span></div>
+            <pre>{{ r.output }}</pre>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </main>
+
+  <script>
+    const MENU = {{ menu|tojson }};          // {create: [[key, label], ...], read: [...], ...}
+    const FIELDS = {{ fields_map|tojson }};  // action key -> input names it needs
+    const CURRENT = {{ current|tojson }};    // action used last time
+
+    const select = document.getElementById("action");
+    const pills = document.querySelectorAll(".pill");
+    let category = CURRENT.split("_")[0];
+
+    // Show only the commands of the chosen operation in the dropdown
+    function fillCommands(selectedKey) {
+      select.innerHTML = "";
+      MENU[category].forEach(([key, label]) => {
+        const opt = document.createElement("option");
+        opt.value = key;
+        opt.textContent = label;
+        if (key === selectedKey) opt.selected = true;
+        select.appendChild(opt);
+      });
+      pills.forEach(p => p.classList.toggle("active", p.dataset.cat === category));
+      showFields();
+    }
+
+    // Show only the input boxes the chosen command needs
+    function showFields() {
+      const needed = FIELDS[select.value] || [];
+      document.querySelectorAll(".field").forEach(box => {
+        const show = needed.includes(box.dataset.name);
+        box.style.display = show ? "" : "none";
+        box.querySelector("input, select").disabled = !show;   // hidden boxes are not required or sent
+      });
+    }
+
+    pills.forEach(p => p.addEventListener("click", () => {
+      category = p.dataset.cat;
+      fillCommands(null);
+    }));
+    select.addEventListener("change", showFields);
+
+    // Safe delete: ask for confirmation first
+    document.getElementById("form").addEventListener("submit", e => {
+      if (category === "delete" &&
+          !confirm("Are you sure you want to DELETE this on the selected devices?")) {
+        e.preventDefault();
+      }
+    });
+
+    fillCommands(CURRENT);
+
+    {% if results %}
+    document.getElementById("results").scrollIntoView({ behavior: "smooth" });
+    {% endif %}
+  </script>
+</body>
+</html>
